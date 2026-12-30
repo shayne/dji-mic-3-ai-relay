@@ -1,0 +1,76 @@
+name: Mic Relay
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make -j3 test all ARCHS="arm64 x86_64"
+
+  distribute:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.repository == 'shayne/dji-mic-3-ai-relay' && github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    concurrency:
+      group: mic-relay-distribution
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare universal build
+        run: |
+          build=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          echo "BUILD=$build" >> "$GITHUB_ENV"
+          plutil -replace CFBundleVersion -string "$build" Info.plist
+          make -j2 ARCHS="arm64 x86_64"
+      - name: Sign, notarize and staple
+        env:
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          NOTARIZATION_APPLE_ID: ${{ secrets.NOTARIZATION_APPLE_ID }}
+          NOTARIZATION_PASS: ${{ secrets.NOTARIZATION_PASS }}
+          NOTARIZATION_TEAM_ID: ${{ secrets.NOTARIZATION_TEAM_ID }}
+        run: python3 scripts/notarize.py
+      - name: Sign Sparkle update and feed
+        env:
+          SPARKLE_KEY: ${{ secrets.SPARKLE_KEY }}
+        run: python3 scripts/appcast.py
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/site
+      - name: Publish download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh release view --json tagName -q .tagName)
+          if [[ "$latest" == build-* && "${latest#build-}" -ge "$BUILD" ]]; then
+            echo "A newer build is already available."
+            exit 1
+          fi
+          gh release create "build-$BUILD" build/Mic-Relay.zip build/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Mic Relay · Build $BUILD" --latest \
+            --notes-file build/notes.md
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

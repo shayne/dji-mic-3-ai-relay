@@ -1,9 +1,12 @@
 import AppKit
 import ServiceManagement
+import Sparkle
 import SwiftUI
 
 final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     let audio = Audio(), button = Button()
+    private let updates = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     private let map = Mappings(), tapsInProgress = Gesture(), feedback = Feedback()
     private var panel: NSWindow?
     private var testing: Bool { panel != nil }
@@ -39,6 +42,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         menu.delegate = self
         item.menu = menu
+        updates.startUpdater()
         button.edge = { [weak self] high, t in
             guard let self, self.testing else { return }
             if high {
@@ -133,8 +137,9 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         feedback.lastResult = last
         feedback.connected = ready
         let symbol =
-            paused ? "mic.slash" : (!access ? "exclamationmark.triangle" : (ready ? "mic.fill" : "mic"))
-        let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: "Mic Relay")
+            paused ? "mic.slash" : (!access ? "exclamationmark.triangle" : "mic")
+        let icon =
+            ready ? RelayMark.image : NSImage(systemSymbolName: symbol, accessibilityDescription: "Mic Relay")
         icon?.isTemplate = true
         item.button?.image = icon
         item.button?.toolTip = "Mic Relay · \(source)\n\(status) · \(last)"
@@ -198,9 +203,18 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
             add("Approve in Login Items…", nil, #selector(settings))
         }
         menu.addItem(.separator())
+        add(
+            "Check for Updates…", "arrow.triangle.2.circlepath",
+            #selector(SPUStandardUpdaterController.checkForUpdates(_:)))
+        menu.items.last?.target = updates
+        add(
+            "Check automatically", nil, #selector(toggleUpdates),
+            updates.updater.automaticallyChecksForUpdates)
+        menu.addItem(.separator())
         add("Quit Mic Relay", nil, #selector(quit))
         menu.items.last?.keyEquivalent = "q"
     }
+    @objc private func toggleUpdates() { updates.updater.automaticallyChecksForUpdates.toggle() }
     func menuNeedsUpdate(_ menu: NSMenu) { populate() }
     func menuWillOpen(_ menu: NSMenu) {
         previewTimer?.invalidate()

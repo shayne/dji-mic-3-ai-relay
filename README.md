@@ -22,7 +22,7 @@ I bought a DJI Mic 3 for calls and wanted to start dictation without reaching fo
 1. Unzip the download, drag **Mic Relay** to **Applications**, and open it.
 2. Allow Mic Relay in **System Settings → Privacy & Security → Accessibility**. It uses that permission to send shortcuts and click controls in other apps.
 3. Plug the DJI receiver into your Mac over USB. Turn on the transmitter and wait for a steady green light. A direct Bluetooth connection won’t work here.
-4. Click the microphone in the menu bar and open **Button Settings**. Tap the **link button** on the transmitter, the one with the chain symbol. You can test the timing here without starting a call or dictation.
+4. Click the waveform and star in the menu bar and open **Button Settings**. Tap the **link button** on the transmitter, the one with the chain symbol. You can test the timing here without starting a call or dictation.
 5. Pick your actions and click **Done**. Open the menu anytime to see which row applies right now.
 
 Mic Relay sets the DJI as your Mac’s input when you plug it in and opens at login. You can turn either option off in the menu.
@@ -48,11 +48,17 @@ With double tap enabled, Mic Relay waits 1.25 seconds before acting on a single 
 
 Mic Relay listens for the USB receiver’s Volume Up signal. Your keyboard’s volume keys still work. It checks app windows and browser tabs for the controls it needs. To tell whether to start or stop Wispr Flow, it reads the active session flag in Flow’s local settings.
 
-Mic Relay doesn’t record audio or send data over the network. The app you trigger handles your voice. You can release the button back to macOS with **Pause button**.
+The app you trigger handles your voice. Mic Relay doesn’t record audio. It contacts GitHub to check for and download updates. You can release the button back to macOS with **Pause button**.
+
+## Updates
+
+The [latest download](https://shayne.github.io/dji-mic-3-ai-relay/) follows the main branch. Mic Relay checks for updates with Sparkle. Use **Check for Updates…** in the menu, or turn off **Check automatically** if you prefer to check by hand.
+
+If you installed 1.5, download the app once more to get the updater.
 
 ## Build from source
 
-With Xcode command line tools installed, run these commands from the repo.
+With Xcode command line tools installed, run these commands from the repo. The first build downloads Sparkle and checks its SHA-256 digest.
 
 ```sh
 make test

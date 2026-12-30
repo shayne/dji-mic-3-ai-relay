@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.5.0</string>
+	<string>1.6.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -26,5 +26,19 @@
 	<string>Mic Relay uses Accessibility to send shortcuts and press controls in other apps when you tap the link button.</string>
 	<key>NSInputMonitoringUsageDescription</key>
 	<string>Mic Relay listens only to the USB controls of your DJI Mic 3 receiver.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://shayne.github.io/dji-mic-3-ai-relay/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>GSfOeNXtCs04N1yXIgtbSig3KCUlUhNXLyunLOPsZLU=</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

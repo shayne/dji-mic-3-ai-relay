@@ -181,7 +181,8 @@ struct ButtonSettings: View {
                 Text("Quick double-clicks change DJI wireless modes. Holding for two seconds starts pairing.")
             }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Image(systemName: "waveform.path").font(.title2).foregroundStyle(.tint)
+                Image(nsImage: RelayMark.image).renderingMode(.template).foregroundStyle(.tint)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Test mode while this window is open").fontWeight(.medium)
                     Text(feedback.message).font(.callout).foregroundStyle(.secondary)
