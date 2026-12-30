@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/shayne/dji-mic-3-relay/releases/latest/download/Mic-Relay.zip">Download Mic Relay for Mac</a></strong><br>
+  <strong><a href="https://github.com/shayne/dji-mic-3-ai-relay/releases/latest/download/Mic-Relay.zip">Download Mic Relay for Mac</a></strong><br>
   macOS 14 or later · Apple silicon and Intel · Signed and notarized
 </p>
 
