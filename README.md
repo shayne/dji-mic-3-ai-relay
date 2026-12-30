@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Assets/AppIcon.png" width="112" alt="">
+  <img src="Assets/AppIcon.icon/Assets/AppIcon.png" width="112" alt="">
 </p>
 
 <h1 align="center">Mic Relay</h1>
@@ -58,7 +58,7 @@ If you installed 1.5, download the app once more to get the updater.
 
 ## Build from source
 
-With Xcode command line tools installed, run these commands from the repo. The first build downloads Sparkle and checks its SHA-256 digest.
+Install Xcode 26 or later for Icon Composer support, then run these commands from the repo. The first build downloads Sparkle and checks its SHA-256 digest.
 
 ```sh
 make test

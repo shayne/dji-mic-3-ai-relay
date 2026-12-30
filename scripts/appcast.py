@@ -51,7 +51,7 @@ ET.ElementTree(rss).write(feed, encoding="utf-8", xml_declaration=True)
 sparkle(feed)
 sparkle("--verify", feed)
 
-shutil.copy("Assets/AppIcon.png", site)
+shutil.copy("Assets/AppIcon.icon/Assets/AppIcon.png", site)
 shutil.copy("docs/mic-relay.png", site)
 (site / "index.html").write_text(Path("scripts/index.html").read_text().replace("{{BUILD}}", number))
 (root / "notes.md").write_text(f"""[Download Mic Relay for Mac]({download}) · macOS 14 or later · Apple silicon and Intel
