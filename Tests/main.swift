@@ -1,0 +1,173 @@
+import ApplicationServices
+import Foundation
+
+func check(_ pass: Bool, _ what: String) {
+    if !pass { fatalError(what) }
+}
+check(Rules.meet(URL(string: "https://meet.google.com/abc-defg-hij")), "Meet host")
+for address in [
+    "https://meet.google.com.evil.invalid", "https://example.org/?meet.google.com",
+    "https://meet.google.com@other.invalid", "http://meet.google.com", "https://meet.google.com.example.org/",
+] {
+    check(!Rules.meet(URL(string: address)), "Unsafe origin accepted")
+}
+check(Rules.mic("Turn off microphone (⌘ + d)"), "Mute button")
+check(Rules.mic("Turn on microphone (⌘ + d)"), "Unmute button")
+for s in [
+    "Turn off camera", "Mute microphone for everyone", "Microphone settings", "Leave call",
+    "Unmute presenter",
+] {
+    check(!Rules.mic(s), "Wrong control: \(s)")
+}
+check(Rules.leave("Leave call") && !Rules.leave("Join now"), "Pre-join guard")
+check(Rules.meetTab("Meet - abc-defg-hij") && !Rules.meetTab("Meeting notes"), "Tab guard")
+check(
+    Rules.callTab("Meet - abc-defg-hij") && !Rules.callTab("Meet - agenda")
+        && !Rules.callTab("notes abc-defg-hij"), "Select only a meeting tab")
+check(
+    Button.matches(page: 12, usage: 233) && !Button.matches(page: 12, usage: 234)
+        && !Button.matches(page: 7, usage: 233), "Wrong key")
+let button = Button()
+var taps = 0
+button.pressed = { taps += 1 }
+button.input(true)
+button.input(true)
+button.input(false)
+button.input(true)
+button.input(false)
+check(taps == 1, "Debounce repeated events")
+Thread.sleep(forTimeInterval: 0.4)
+button.input(true)
+button.input(false)
+check(taps == 2, "Accept next distinct tap")
+print("Passed device, debounce, origin, tab, call and mic control checks.")
+let suite = "nyc.sweeney.MicRelay.tests." + UUID().uuidString
+let storage = UserDefaults(suiteName: suite)!
+defer { storage.removePersistentDomain(forName: suite) }
+let mappings = Mappings(storage)
+check(
+    mappings.single(inChat: true) == .voice && mappings.double == .off && mappings.meet,
+    "Preserve current behavior on upgrade")
+storage.set(Action.flow.rawValue, forKey: "single")
+storage.set(Action.dictate.rawValue, forKey: "chat")
+check(
+    mappings.single(inChat: false) == .flow && mappings.single(inChat: true) == .dictate,
+    "Respect foreground override")
+check(
+    mappings.resolve(.flow, for: .single, skyVisible: true) == .flow,
+    "Preserve mappings when Skydive priority is disabled")
+storage.set(true, forKey: "skyWhenOpen")
+for inChat in [false, true] {
+    let base = mappings.single(inChat: inChat)
+    check(
+        mappings.resolve(base, for: .single, skyVisible: true) == .sky,
+        "Visible Skydive takes priority over dictation")
+    check(
+        mappings.resolve(base, for: .single, skyVisible: false) == base,
+        "Restore the foreground action when the panel closes")
+}
+check(mappings.resolve(.dot, for: .double, skyVisible: true) == .dot, "Preserve the Dot gesture")
+check(mappings.resolve(.voice, for: .manual, skyVisible: true) == .voice, "Run Once stays explicit")
+storage.set(Action.dot.rawValue, forKey: "double")
+let rows = mappings.shortcutRows
+check(
+    rows.map(\.context) == ["Meet call", "Skydive visible", "ChatGPT active", "Otherwise"],
+    "Menu must follow priority order")
+check(
+    rows.map(\.single) == ["Mute / unmute", "Skydive Voice", "Thread dictation", "Wispr Flow"],
+    "Show each effective single tap")
+check(
+    rows.map(\.double) == ["Mute / unmute", "Call my Dot", "Call my Dot", "Call my Dot"],
+    "Only Meet overrides the double tap")
+storage.set(Action.off.rawValue, forKey: "double")
+check(mappings.shortcutRows.allSatisfy { $0.double == "Off" }, "Do not offer a disabled double tap")
+storage.set(true, forKey: "skipMeet")
+storage.set(false, forKey: "skyWhenOpen")
+storage.removeObject(forKey: "chat")
+check(
+    mappings.shortcutRows == [ShortcutRow(id: .fallback, single: "Wispr Flow", double: "Off")],
+    "Skip disabled and inherited rules")
+check(
+    mappings.preview(.codex, inChat: true, skyVisible: true) == .active(.fallback),
+    "Skip disabled overrides in the highlight")
+storage.set(Action.flow.rawValue, forKey: "chat")
+storage.set(true, forKey: "skyWhenOpen")
+storage.set(false, forKey: "skipMeet")
+check(
+    mappings.preview(.codex, inChat: true, skyVisible: false) == .active(.chat),
+    "Identify the chat rule even if its action matches the default")
+check(
+    mappings.preview(.codex, inChat: true, skyVisible: true) == .active(.sky),
+    "Visible Skydive wins over foreground chat")
+check(
+    mappings.preview(.blocked("Check Meet"), inChat: true, skyVisible: true) == .blocked("Check Meet"),
+    "Do not predict an action on a blocked route")
+let placeholder = AXUIElementCreateSystemWide()
+check(
+    mappings.preview(.call(placeholder, placeholder, placeholder), inChat: true, skyVisible: true)
+        == .active(.meet), "Meet wins over visible Skydive")
+check(
+    !SkyVoice.hasPanel([]) && !SkyVoice.hasPanel(["Stop Skydive", "Continue"]),
+    "Ignore a background process or task controls alone")
+for control in [
+    "Speak to Skydive", "Expand voice input", "Mute microphone", "Unmute microphone",
+    "Cancel voice connection",
+] {
+    check(SkyVoice.hasPanel([control]), "Recognize a visible Skydive control: \(control)")
+}
+let gesture = Gesture()
+var actions = [Action]()
+func tap(_ second: Action) {
+    gesture.tap(single: .voice, double: second) { a, _ in actions.append(a) }
+}
+tap(.off)
+check(actions == [.voice], "Default must be immediate")
+tap(.dot)
+check(actions == [.voice], "No early action with two taps assigned")
+RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.02))
+tap(.dot)
+RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.32))
+check(actions == [.voice, .dot], "1.02 s observed pair should fire only once")
+tap(.sky)
+gesture.cancel()
+tap(.flow)
+RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.34))
+check(actions == [.voice, .dot, .voice], "Cancel pending action and preserve a real single tap")
+let start = try Flow.command(Data(#"{"prefs":{"activeDictationSession":null}}"#.utf8))
+let stop = try Flow.command(Data(#"{"prefs":{"activeDictationSession":{"startTimestamp":1}}}"#.utf8))
+check(start == "start-hands-free" && stop == "stop-hands-free", "Wispr commands follow live state")
+check((try? Flow.command(Data("invalid".utf8))) == nil, "Do not start on invalid state")
+print("Passed mapping, timing, cancellation and Flow checks.")
+check(
+    DotCall.callLabel(["Open Sample in Codex", "Call Sample", "Dictate"]) == "Call Sample",
+    "Recognize paired companion controls")
+check(DotCall.callLabel(["Call Other", "Open Sample in Codex"]) == nil, "Do not call a mismatched contact")
+check(
+    DotCall.callLabel(["Open Sample in Codex", "Open Other in ChatGPT", "Call Sample", "Call Other"]) == nil,
+    "Reject ambiguous panels")
+let ongoing: Set<String> = ["Open Sample in ChatGPT", "End call", "Mute microphone"]
+check(DotCall.buttonLabel(ongoing, ending: true) == "End call", "Recognize end call on active panel")
+check(DotCall.buttonLabel(ongoing, ending: false) == nil, "Never hang up during call start")
+check(
+    DotCall.buttonLabel(["Open Sample in Codex", "Call Sample"], ending: true) == nil,
+    "Never redial during hangup")
+check(DotCall.buttonLabel(["End call"], ending: true) == nil, "Reject isolated hangup control")
+print("Passed Dot target and hang-up checks.")
+check(
+    SkyVoice.action(["Stop Skydive", "Continue", "Speak to Skydive"], opening: false) == "Speak to Skydive",
+    "Start voice without resuming the task")
+check(
+    SkyVoice.action(["Expand voice input"], opening: false) == "Expand voice input",
+    "Reveal the mic in a collapsed session")
+check(SkyVoice.action(["Mute microphone"], opening: true) == nil, "Leave a newly connected mic live")
+check(
+    SkyVoice.action(["Mute microphone", "Stop Skydive"], opening: false) == "Mute microphone",
+    "Mute without stopping")
+check(SkyVoice.action(["Unmute microphone"], opening: false) == "Unmute microphone", "Resume a muted mic")
+check(
+    SkyVoice.action(["Cancel voice connection", "Speak to Skydive"], opening: false) == nil,
+    "Leave the connection attempt alone")
+check(
+    SkyVoice.action(["Stop Skydive", "Continue"], opening: false) == nil,
+    "Never treat task controls as voice controls")
+print("Passed Skydive voice and task isolation checks.")

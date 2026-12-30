@@ -1,0 +1,11 @@
+.DS_Store
+/build/
+.env
+*.env
+.env.*
+*.p12
+*.keychain*
+*.p8
+*.pem
+*.mobileprovision
+*.provisionprofile

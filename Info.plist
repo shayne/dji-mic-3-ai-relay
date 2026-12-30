@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Mic Relay</string>
+	<key>CFBundleExecutable</key>
+	<string>MicRelay</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon.icns</string>
+	<key>CFBundleIdentifier</key>
+	<string>nyc.sweeney.MicRelay</string>
+	<key>CFBundleName</key>
+	<string>Mic Relay</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.5.0</string>
+	<key>CFBundleVersion</key>
+	<string>7</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAccessibilityUsageDescription</key>
+	<string>Mic Relay uses Accessibility to send shortcuts and press controls in other apps when you tap the link button.</string>
+	<key>NSInputMonitoringUsageDescription</key>
+	<string>Mic Relay listens only to the USB controls of your DJI Mic 3 receiver.</string>
+</dict>
+</plist>

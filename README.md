@@ -1,0 +1,65 @@
+<p align="center">
+  <img src="Assets/AppIcon.png" width="112" alt="">
+</p>
+
+<h1 align="center">Mic Relay</h1>
+
+<p align="center">
+  Use the link button on your DJI Mic 3 to dictate on your Mac or mute yourself in Google Meet.
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/shayne/mic-relay/releases/latest/download/Mic-Relay.zip">Download Mic Relay for Mac</a></strong><br>
+  macOS 14 or later · Apple silicon and Intel · Signed and notarized
+</p>
+
+I bought a DJI Mic 3 for calls and wanted to start dictation without reaching for the keyboard. When I tapped the little link button, my Mac turned the volume up. Mic Relay catches that tap and lets you choose what it does.
+
+![Mic Relay’s menu highlights thread dictation as the next action. Button Settings shows the same setup with Wispr Flow as the default.](docs/mic-relay.png)
+
+## Give it a try
+
+1. Unzip the download, drag **Mic Relay** to **Applications**, and open it.
+2. Allow Mic Relay in **System Settings → Privacy & Security → Accessibility**. It uses that permission to send shortcuts and click controls in other apps.
+3. Plug the DJI receiver into your Mac over USB. Turn on the transmitter and wait for a steady green light. A direct Bluetooth connection won’t work here.
+4. Click the microphone in the menu bar and open **Button Settings**. Tap the **link button** on the transmitter, the one with the chain symbol. You can test the timing here without starting a call or dictation.
+5. Pick your actions and click **Done**. Open the menu anytime to see which row applies right now.
+
+Mic Relay sets the DJI as your Mac’s input when you plug it in and opens at login. You can turn either option off in the menu.
+
+## How I use it
+
+Most of the time, one tap starts Wispr Flow and another stops it. With ChatGPT in front, I dictate into the current thread and read it over before I hit Send. In a Google Meet call, the same button mutes or unmutes me, even when I’m working in another app.
+
+That’s the setup in the screenshot. On first launch, a single tap starts or stops **ChatGPT Voice**, **Google Meet** takes priority, and the second tap is unassigned.
+
+**Leave about a second between taps** if you assign a double tap. A fast double-click switches the transmitter to Bluetooth. If the light turns blue, double-click again and wait for green. Holding the button starts pairing.
+
+With double tap enabled, Mic Relay waits 1.25 seconds before acting on a single tap. Set **Spaced double tap** to **Off** for an immediate response.
+
+## Which apps work?
+
+- **Google Meet** uses the English microphone controls in Chrome or Safari. I tested it in Chrome. Mic Relay may switch tabs to reach a call.
+- **Wispr Flow** needs to be installed and set up. If it’s closed, the first tap opens it. Tap again when it’s ready.
+- **ChatGPT Voice and thread dictation** use Control-Shift-V and Command-Shift-D in the Mac app with the bundle ID `com.openai.codex`. These shortcuts depend on the version you have.
+- **Dot and Skydive** only work if you already have those features. You can call your Dot and tap again to hang up, or give Skydive the single tap while its panel is visible.
+
+## What Mic Relay can see
+
+Mic Relay listens for the USB receiver’s Volume Up signal. Your keyboard’s volume keys still work. It checks app windows and browser tabs for the controls it needs. To tell whether to start or stop Wispr Flow, it reads the active session flag in Flow’s local settings.
+
+Mic Relay doesn’t record audio or send data over the network. The app you trigger handles your voice. You can release the button back to macOS with **Pause button**.
+
+## Build from source
+
+With Xcode command line tools installed, run these commands from the repo.
+
+```sh
+make test
+make
+open "build/Mic Relay.app"
+```
+
+The local build uses an ad hoc signature. To build for both architectures, run `make ARCHS="arm64 x86_64"`. Quit any other copy of Mic Relay before opening your build.
+
+[MIT license](LICENSE)
