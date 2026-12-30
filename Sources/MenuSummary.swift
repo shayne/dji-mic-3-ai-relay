@@ -33,6 +33,17 @@ extension Mappings {
         }
     }
 
+    var dualRows: [ShortcutRow] {
+        func column(_ mic: Mic, _ row: ShortcutRow) -> String {
+            guard let action = fixed(mic) else { return row.single }
+            return action == .dictate ? "Thread dictation" : action.rawValue
+        }
+        let follows = fixed(.a) == nil || fixed(.b) == nil
+        return shortcutRows.filter { follows || $0.id == .fallback }.map { row in
+            ShortcutRow(id: row.id, single: column(.a, row), double: column(.b, row))
+        }
+    }
+
     // Read the current defaults whenever the menu opens. Disabled rules are
     // absent from the summary and remain editable in Button Settings.
     var shortcutRows: [ShortcutRow] {
@@ -60,12 +71,22 @@ extension Mappings {
 
 struct MenuSummary: View {
     @ObservedObject var feedback: Feedback
-    let rows: [ShortcutRow]
+    let mappings: Mappings
+    private var dual: Bool { feedback.mics == .both }
+    private var rows: [ShortcutRow] { dual ? mappings.dualRows : mappings.shortcutRows }
+    private var first: String { dual ? "Mic A" : "Single tap" }
+    private var second: String { dual ? "Mic B" : "Two taps" }
     let testing: Bool
 
     private var preview: MenuPreview {
         if testing { return .blocked("Test mode · No actions will run") }
         guard feedback.connected else { return .blocked("Button unavailable") }
+        switch feedback.mics {
+        case .checking, .none: return .blocked(feedback.mics.label)
+        case .unavailable: return .blocked("Turn off separate actions to use normal taps")
+        default: break
+        }
+        if dual && rows.count == 1 { return .active(.fallback) }
         return feedback.preview
     }
     private var caption: String {
@@ -74,7 +95,7 @@ struct MenuSummary: View {
         case .blocked(let reason): return reason
         case .active(let id):
             guard let row = rows.first(where: { $0.id == id }) else { return "Checking the next tap…" }
-            return "Next tap · " + row.single
+            return dual ? "A · " + row.single + "     B · " + row.double : "Next tap · " + row.single
         }
     }
 
@@ -91,9 +112,9 @@ struct MenuSummary: View {
             HStack {
                 Text("Mic Relay").font(.headline)
                 Spacer()
-                Circle().fill(feedback.connected ? Color.green : Color.orange)
+                Circle().fill(feedback.ready ? Color.green : Color.orange)
                     .frame(width: 7, height: 7).accessibilityHidden(true)
-                Text(feedback.buttonStatus).font(.callout).foregroundStyle(.secondary)
+                Text(feedback.connection).font(.callout).foregroundStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 12) {
                 Text("DJI Mic 3 · " + feedback.input).fixedSize()
@@ -104,28 +125,30 @@ struct MenuSummary: View {
             Divider().padding(.vertical, 5)
             Text(caption).font(.callout.weight(.semibold)).lineLimit(1)
                 .foregroundStyle(.secondary).padding(.vertical, 4)
-            line("When", "Single tap", "Two taps").font(.callout.weight(.semibold))
+            line("When", first, second).font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary).frame(height: 23)
             ForEach(rows) { row in
                 let selected = preview == .active(row.id)
                 Divider()
-                line(row.context, row.single, row.double).frame(minHeight: 33)
-                    .fontWeight(selected ? .semibold : .regular)
-                    .background {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 7)
-                                .fill(Color.accentColor.opacity(0.20))
-                                .padding(.horizontal, -10).padding(.vertical, 2)
-                        }
+                line(dual && rows.count == 1 ? "Always" : row.context, row.single, row.double).frame(
+                    minHeight: 33
+                )
+                .fontWeight(selected ? .semibold : .regular)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 7)
+                            .fill(Color.accentColor.opacity(0.20))
+                            .padding(.horizontal, -10).padding(.vertical, 2)
                     }
-                    .overlay(alignment: .leading) {
-                        if selected {
-                            Capsule().fill(Color.accentColor).frame(width: 3, height: 19).offset(x: -8)
-                        }
+                }
+                .overlay(alignment: .leading) {
+                    if selected {
+                        Capsule().fill(Color.accentColor).frame(width: 3, height: 19).offset(x: -8)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel("\(row.context), single tap: \(row.single), two taps: \(row.double)")
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityLabel("\(row.context), \(first): \(row.single), \(second): \(row.double)")
             }
         }
         .padding(.horizontal, 16).padding(.top, 9).frame(width: 372)

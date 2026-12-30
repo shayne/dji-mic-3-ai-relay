@@ -8,6 +8,9 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     private let updates = SPUStandardUpdaterController(
         startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
     private let map = Mappings(), tapsInProgress = Gesture(), feedback = Feedback()
+    private let monitor = MicMonitor()
+    private var monitoring = false
+    private var tapGeneration = 0
     private var panel: NSWindow?
     private var testing: Bool { panel != nil }
     private var testDown: TimeInterval?
@@ -53,6 +56,12 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
                 self.pulse = Int(((t - start) * 1000).rounded())
             }
         }
+        monitor.changed = { [weak self] state in
+            guard let self, self.monitoring else { return }
+            self.tapsInProgress.cancel()
+            self.feedback.mics = state
+            self.update()
+        }
         button.pressed = { [weak self] in self?.tap() }
         button.changed = { [weak self] in
             self?.cancelPending()
@@ -82,11 +91,13 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refresh() }
     }
     func applicationWillTerminate(_ notification: Notification) {
+        monitor.shutdown()
         button.stop()
         audio.restore()
         try? FileManager.default.removeItem(at: file)
     }
     private func cancelPending() {
+        tapGeneration += 1
         cookie += 1
         routeTask?.cancel()
         routeTask = nil
@@ -96,10 +107,16 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     @objc func lock() {
         locked = true
         cancelPending()
+        syncMonitor()
     }
-    @objc func unlock() { locked = false }
+    @objc func unlock() {
+        locked = false
+        update()
+    }
     @objc func wake() {
         cancelPending()
+        monitor.setEnabled(false)
+        monitoring = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             self.button.stop()
             self.active = false
@@ -131,7 +148,15 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         update()
         if menu.items.isEmpty { populate() }
     }
+    private func syncMonitor() {
+        let should = active && !locked && map.dual && button.state == "Button connected"
+        guard should != monitoring else { return }
+        monitoring = should
+        feedback.mics = should ? .checking : .disabled
+        monitor.setEnabled(should)
+    }
     private func update() {
+        syncMonitor()
         let found = audio.receiver
         let source = found == nil ? "Disconnected" : (found == audio.current ? "Default input" : "Available")
         let status = paused ? "Button paused" : (!access ? "Allow Accessibility" : button.state)
@@ -149,6 +174,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         item.button?.toolTip = "Mic Relay · \(source)\n\(status) · \(last)"
         // Contains only app health and counters. No window titles, URLs, keystrokes or audio.
         var snapshot: [String: Any] = [
+            "dualEnabled": map.dual, "micStatus": feedback.connection,
             "input": source, "access": access, "button": status, "taps": taps, "test": testing,
             "single": map.single(inChat: false).rawValue, "double": map.double.rawValue,
             "inChat": map.single(inChat: true).rawValue, "meet": map.meet, "skyWhenOpen": map.skyWhenOpen,
@@ -171,7 +197,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     }
     private func populate() {
         menu.removeAllItems()
-        let summary = MenuSummary(feedback: feedback, rows: map.shortcutRows, testing: testing)
+        let summary = MenuSummary(feedback: feedback, mappings: map, testing: testing)
         let view = NSHostingView(rootView: summary)
         view.setFrameSize(view.fittingSize)
         let overview = NSMenuItem()
@@ -197,7 +223,9 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
                 row.image = NSImage(systemSymbolName: action.icon, accessibilityDescription: nil)
                 commands.addItem(row)
             }
-            add("Check button action", "checkmark.circle", #selector(test))
+            add(
+                feedback.mics == .both ? "Test mic buttons…" : "Check button action", "checkmark.circle",
+                #selector(test))
         }
         menu.addItem(.separator())
         add("Prefer DJI when connected", nil, #selector(preference), audio.prefer)
@@ -310,7 +338,8 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         let view = ButtonSettings(
             feedback: feedback, dismiss: { [weak self] in self?.panel?.close() },
             resetTiming: { [weak self] in
-                self?.tapsInProgress.cancel()
+                self?.cancelPending()
+                self?.feedback.message = "Tap the link button. No actions will run."
                 self?.update()
             })
         let win = NSWindow(contentViewController: NSHostingController(rootView: view))
@@ -335,13 +364,52 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         route(action, perform: true, show: false, trigger: .manual)
     }
     private var inChat: Bool { NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Codex.id }
-    private func probe(_ show: Bool = false) { route(map.single(inChat: inChat), perform: false, show: show) }
+    private func probe(_ show: Bool = false) {
+        if feedback.mics == .both {
+            if show { configure() }
+            return
+        }
+        route(map.single(inChat: inChat), perform: false, show: show)
+    }
     private func tap() {
         guard active && !locked else { return }
         let start = ProcessInfo.processInfo.systemUptime
         taps += 1
         if testing { feedback.message = "Tap detected…" }
-        let single = map.single(inChat: inChat)
+        let chat = inChat
+        if monitoring {
+            let generation = tapGeneration
+            monitor.identify(at: start) { [weak self] source in
+                guard let self, self.tapGeneration == generation, self.active, !self.locked else { return }
+                switch source {
+                case .solo:
+                    self.soloTap(start, chat: chat)
+                case .transmitter(let slot):
+                    self.tapsInProgress.cancel()
+                    let mic = self.map.mic(slot: slot)
+                    let (action, trigger) = self.map.binding(mic, inChat: chat)
+                    if self.testing {
+                        let choice = self.map.resolve(
+                            action, for: trigger, skyVisible: SkyVoice.panelVisible())
+                        self.feedback.message = "Mic \(mic.rawValue) · \(choice.rawValue)"
+                    } else {
+                        self.route(action, perform: true, show: false, trigger: trigger, started: start)
+                    }
+                case .uncertain:
+                    self.tapsInProgress.cancel()
+                    let reason = "Couldn’t identify mic · tap again"
+                    if self.testing { self.feedback.message = reason } else { self.last = reason }
+                }
+                self.update()
+            }
+        } else {
+            soloTap(start, chat: chat)
+            update()
+        }
+    }
+
+    private func soloTap(_ start: TimeInterval, chat: Bool) {
+        let single = map.single(inChat: chat)
         let wasTest = testing
         let double = map.double
         tapsInProgress.tap(single: single, double: double) {
@@ -369,7 +437,6 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
                 }
             }
         }
-        update()
     }
     private func route(
         _ action: Action, perform: Bool, show: Bool, trigger: Trigger = .single,
@@ -386,7 +453,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         busy = true
         cookie += 1
         let ticket = cookie
-        let apps = map.meet ? Meet.apps() : []
+        let apps = trigger != .fixed && map.meet ? Meet.apps() : []
         let manual = trigger == .manual
         let mappings = map
         routeHint = perform ? "Running" : "Checking"
@@ -416,7 +483,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
             switch result {
             case .codex:
                 self.routeHint = "Tap · " + choice.rawValue
-                if self.map.double != .off {
+                if self.feedback.mics != .both && self.map.double != .off {
                     self.routeHint += "\nTwo taps · " + self.map.double.rawValue
                 }
                 if perform {

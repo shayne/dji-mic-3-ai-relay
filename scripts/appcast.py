@@ -52,6 +52,8 @@ sparkle("--verify", feed)
 
 (root / "notes.md").write_text(f"""[Download Mic Relay for Mac]({download}) · macOS 14 or later · Apple silicon and Intel
 
+Use two transmitters? Open **Button Settings → Two mics** to give each link button its own action. Try both in Settings first. Mic Relay uses the level meters to estimate which mic you tapped, and skips unclear taps.
+
 Unzip the download, drag Mic Relay to Applications, and open it. Allow Accessibility when prompted. Connect your DJI Mic 3 receiver over USB, then open **Button Settings** from the waveform and star in the menu bar.
 
 Already running Mic Relay 1.6 or later? Choose **Check for Updates…** in the menu.

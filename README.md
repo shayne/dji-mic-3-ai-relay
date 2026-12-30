@@ -37,6 +37,16 @@ That’s the setup in the screenshot. On first launch, a single tap starts or st
 
 With double tap enabled, Mic Relay checks for Meet and Skydive while it waits 1.25 seconds for a second tap. Set **Spaced double tap** to **Off** to skip that wait.
 
+## Using both mics
+
+Open **Button Settings → Two mics** and turn on **Use separate actions**. You can leave the receiver in Mono. With both mics connected, tap A once for your usual single tap or B once to call your Dot. Tap B again to hang up. Put either mic away and the remaining one goes back to your single and double taps.
+
+**Follow single tap** includes your Meet, Skydive and dictation rules. Pick a specific action on either mic to use it everywhere, including during a call. Test the buttons with Settings open. If the letters are backwards, click **Swap A and B**.
+
+The receiver tells Mic Relay which mics are connected, but both buttons send the same key. Mic Relay compares the two level meters just before a tap to estimate which mic you pressed. A quiet press or a shirt brushing the other mic can fool it. It skips unclear taps. If you need a predictable result every time, leave separate actions off.
+
+Mic Relay keeps a few seconds of meter readings in memory while this option is on. It never opens the audio stream. If another app is using the receiver’s settings interface, turn off separate actions to use your regular shortcuts.
+
 ## Which apps work?
 
 - **Google Meet** uses the English microphone controls in Chrome or Safari. I tested it in Chrome. Mic Relay may switch tabs to reach a call.

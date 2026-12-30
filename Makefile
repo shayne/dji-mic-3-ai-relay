@@ -2,7 +2,7 @@ APP := build/Mic Relay.app
 CONTENTS := $(APP)/Contents
 SOURCES := $(wildcard Sources/*.swift)
 ARCHS ?= $(shell uname -m)
-SWIFT := xcrun swiftc -swift-version 5
+SWIFT := xcrun swiftc -swift-version 5 -import-objc-header Sources/ReceiverUSB.h -framework IOKit
 SPARKLE := build/sparkle
 FRAMEWORKS := $(SPARKLE)/Sparkle.xcframework/macos-arm64_x86_64
 SIGN_IDENTITY ?= -
@@ -39,14 +39,18 @@ $(SPARKLE)/.ready: Makefile
 	ditto -xk $(SPARKLE)/Sparkle.zip $(SPARKLE)
 	touch $@
 
-build/MicRelay-%: $(SOURCES) Makefile $(SPARKLE)/.ready
+build/ReceiverUSB-%.o: Sources/ReceiverUSB.c Sources/ReceiverUSB.h
 	mkdir -p build
-	$(SWIFT) -F $(FRAMEWORKS) -Xlinker -rpath -Xlinker @executable_path/../Frameworks -module-name MicRelay -O -target $*-apple-macos14.0 $(SOURCES) -o $@
+	xcrun clang -O2 -Wall -target $*-apple-macos14.0 -c $< -o $@
+
+build/MicRelay-%: build/ReceiverUSB-%.o $(SOURCES) Makefile $(SPARKLE)/.ready
+	mkdir -p build
+	$(SWIFT) -F $(FRAMEWORKS) -Xlinker -rpath -Xlinker @executable_path/../Frameworks -module-name MicRelay -O -target $*-apple-macos14.0 $(SOURCES) $< -o $@
 
 test: build/tests
 	./build/tests
 
-build/tests: $(filter-out Sources/main.swift,$(SOURCES)) Tests/main.swift
+build/tests: $(filter-out Sources/main.swift,$(SOURCES)) Tests/main.swift build/ReceiverUSB-$(shell uname -m).o
 	mkdir -p build
 	$(SWIFT) $^ -o $@
 

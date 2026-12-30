@@ -175,3 +175,56 @@ check(
     SkyVoice.action(["Stop Skydive", "Continue"], opening: false) == nil,
     "Never treat task controls as voice controls")
 print("Passed Skydive voice and task isolation checks.")
+
+// One complete two-slot meter report, with no receiver or transmitter identifiers.
+let packet: [UInt8] = [
+    85, 30, 4, 138, 90, 2, 102, 106, 0, 91, 3, 3, 14, 0,
+    5, 1, 0, 0, 0, 1, 3, 5, 2, 0, 0, 0, 1, 2, 106, 236,
+]
+var parser = ReceiverFrames()
+var parsed = MeterHistory()
+var reports = 0
+func received(_ tick: UInt16, _ data: ArraySlice<UInt8>) {
+    reports += 1
+    parsed.observe(data, at: Double(tick) * 0.001)
+}
+var bad = packet
+bad[20] ^= 1
+parser.consume((bad + packet.prefix(11))[...], emit: received)
+check(reports == 0, "Never use corrupt or incomplete data")
+parser.consume(packet.dropFirst(11), emit: received)
+check(reports == 1 && parsed.state == .both, "Recover a split meter frame")
+
+func meter(_ slot: UInt8, _ value: UInt8) -> [UInt8] { [5, slot, 0, 0, 0, 1, value] }
+func replay(_ x: UInt8, _ y: UInt8) -> TapSource {
+    var history = MeterHistory()
+    for i in 0..<25 {
+        let hit = (19...22).contains(i)
+        history.observe((meter(1, hit ? x : 14) + meter(2, hit ? y : 6))[...], at: Double(i) / 10)
+    }
+    return history.classify(at: 2.5)
+}
+check(replay(14, 6) == .uncertain && replay(30, 22) == .uncertain, "Ignore bias and shared noise")
+check(replay(36, 6) == .transmitter(1) && replay(14, 24) == .transmitter(2), "Find either mic")
+for slot in 1...2 {
+    var history = MeterHistory()
+    for i in 0...10 { history.observe(meter(UInt8(slot), 0)[...], at: Double(i) / 10) }
+    check(history.state == .one(slot) && history.classify(at: 1.05) == .solo, "Silent solo mic")
+    check(history.classify(at: 1.4) == .uncertain, "Never rely on stale solo status")
+    history.observe((meter(1, 2) + meter(2, 2))[...], at: 1.5)
+    check(history.classify(at: 1.55) == .uncertain, "Skip transition taps")
+}
+storage.set(Action.dictate.rawValue, forKey: "chat")
+check(!mappings.dual && mappings.mic(slot: 2) == .a, "Opt in to separate mic actions")
+check(mappings.binding(.a, inChat: true) == (.dictate, .single), "Inherit the app-specific single tap")
+check(mappings.binding(.b, inChat: true) == (.dot, .fixed), "B calls Dot even in chat")
+storage.set(true, forKey: "swapMics")
+storage.set("", forKey: "micB")
+storage.set(Action.off.rawValue, forKey: "micA")
+check(
+    mappings.mic(slot: 1) == .a && mappings.binding(.a, inChat: false) == (.off, .fixed),
+    "Swapping assignments preserves fixed Off")
+check(
+    mappings.dualRows.contains { $0.id == .chat && $0.single == "Off" && $0.double == "Thread dictation" },
+    "Dual menu agrees with the active app rule")
+print("Passed USB framing, solo transitions, confidence and dual mapping checks.")
