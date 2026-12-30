@@ -25,6 +25,7 @@ extension Mappings {
     func preview(_ route: Route, inChat: Bool, skyVisible: @autoclosure () -> Bool) -> MenuPreview {
         switch route {
         case .call: return .active(.meet)
+        case .hiddenTab: return .blocked("Select the Meet tab and try again")
         case .blocked(let reason): return .blocked(reason)
         case .codex:
             if usesSky(for: .single, skyVisible: skyVisible()) { return .active(.sky) }

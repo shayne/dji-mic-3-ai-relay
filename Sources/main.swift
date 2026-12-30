@@ -22,6 +22,8 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     private var routeHint = "Not checked yet"
     private var loginIssue: String?
     private var cookie = 0
+    private var routeTask: Task<Void, Never>?
+    private var lastTapMilliseconds: Int?
     private var paused: Bool {
         get { UserDefaults.standard.bool(forKey: "paused") }
         set { UserDefaults.standard.set(newValue, forKey: "paused") }
@@ -86,6 +88,8 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     }
     private func cancelPending() {
         cookie += 1
+        routeTask?.cancel()
+        routeTask = nil
         busy = false
         tapsInProgress.cancel()
     }
@@ -144,13 +148,14 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         item.button?.image = icon
         item.button?.toolTip = "Mic Relay · \(source)\n\(status) · \(last)"
         // Contains only app health and counters. No window titles, URLs, keystrokes or audio.
-        let snapshot: [String: Any] = [
+        var snapshot: [String: Any] = [
             "input": source, "access": access, "button": status, "taps": taps, "test": testing,
             "single": map.single(inChat: false).rawValue, "double": map.double.rawValue,
             "inChat": map.single(inChat: true).rawValue, "meet": map.meet, "skyWhenOpen": map.skyWhenOpen,
             "last": last, "probe": routeHint, "login": login, "pid": getpid(),
             "loginState": SMAppService.mainApp.status.rawValue, "loginIssue": loginIssue ?? "",
         ]
+        snapshot["lastTapMilliseconds"] = lastTapMilliseconds
         if let data = try? JSONSerialization.data(withJSONObject: snapshot, options: .sortedKeys) {
             try? data.write(to: file, options: .atomic)
         }
@@ -333,31 +338,43 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
     private func probe(_ show: Bool = false) { route(map.single(inChat: inChat), perform: false, show: show) }
     private func tap() {
         guard active && !locked else { return }
+        let start = ProcessInfo.processInfo.systemUptime
         taps += 1
         if testing { feedback.message = "Tap detected…" }
         let single = map.single(inChat: inChat)
         let wasTest = testing
-        tapsInProgress.tap(single: single, double: map.double) { [weak self] action, isDouble in
-            guard let self, self.testing == wasTest else { return }
-            let trigger: Trigger = isDouble ? .double : .single
-            if wasTest {
-                let n = self.taps
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
-                    if self.testing && self.taps == n {
-                        let choice = self.map.resolve(
-                            action, for: trigger, skyVisible: SkyVoice.panelVisible())
-                        self.feedback.message =
-                            (isDouble ? "Double" : "Single") + " · " + choice.rawValue
-                            + " · \(self.pulse) ms pulse"
+        let double = map.double
+        tapsInProgress.tap(single: single, double: double) {
+            let lookup =
+                !wasTest && double != .off && (map.meet || map.skyWhenOpen)
+                ? TapLookup(apps: map.meet ? Meet.apps() : [], checkSky: map.skyWhenOpen) : nil
+            return { [weak self] action, isDouble in
+                guard let self, self.testing == wasTest else { return }
+                let trigger: Trigger = isDouble ? .double : .single
+                if wasTest {
+                    let n = self.taps
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+                        if self.testing && self.taps == n {
+                            let choice = self.map.resolve(
+                                action, for: trigger, skyVisible: SkyVoice.panelVisible())
+                            self.feedback.message =
+                                (isDouble ? "Double" : "Single") + " · " + choice.rawValue
+                                + " · \(self.pulse) ms pulse"
+                        }
                     }
+                } else {
+                    self.route(
+                        action, perform: true, show: false, trigger: trigger, lookup: lookup,
+                        started: isDouble ? ProcessInfo.processInfo.systemUptime : start)
                 }
-            } else {
-                self.route(action, perform: true, show: false, trigger: trigger)
             }
         }
         update()
     }
-    private func route(_ action: Action, perform: Bool, show: Bool, trigger: Trigger = .single) {
+    private func route(
+        _ action: Action, perform: Bool, show: Bool, trigger: Trigger = .single,
+        lookup: TapLookup? = nil, started: TimeInterval? = nil
+    ) {
         if busy && perform && routeHint == "Checking" { cancelPending() }
         guard active, !locked, AXIsProcessTrusted(), !busy else { return }
         if let state = CGSessionCopyCurrentDictionary() as? [String: Any],
@@ -373,55 +390,57 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         let manual = trigger == .manual
         let mappings = map
         routeHint = perform ? "Running" : "Checking"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result = Meet.route(apps, selectHidden: perform && !manual)
-            let choice: Action
-            if case .codex = result {
-                choice = mappings.resolve(action, for: trigger, skyVisible: SkyVoice.panelVisible())
-            } else {
-                choice = action
+        routeTask = Task { @MainActor in
+            let (result, choice) = await TapLookup.resolve(
+                lookup, apps: apps, selectHidden: perform && !manual, action: action,
+                trigger: trigger, mappings: mappings)
+            guard self.cookie == ticket && self.active && !self.locked else { return }
+            let finish: (String) -> Void = { message in
+                guard self.cookie == ticket else { return }
+                self.busy = false
+                if let started {
+                    self.lastTapMilliseconds = Int(
+                        (ProcessInfo.processInfo.systemUptime - started) * 1000)
+                }
+                if perform { self.last = message }
+                self.update()
+                if show {
+                    let alert = NSAlert()
+                    alert.messageText = self.routeHint
+                    alert.informativeText =
+                        "This was a check only. No shortcut was sent and no microphone was toggled."
+                    NSApp.activate(ignoringOtherApps: true)
+                    alert.runModal()
+                }
             }
-            DispatchQueue.main.async {
-                guard self.cookie == ticket && self.active && !self.locked else { return }
-                let finish: (String) -> Void = { message in
-                    guard self.cookie == ticket else { return }
-                    self.busy = false
-                    if perform { self.last = message }
-                    self.update()
-                    if show {
-                        let alert = NSAlert()
-                        alert.messageText = self.routeHint
-                        alert.informativeText =
-                            "This was a check only. No shortcut was sent and no microphone was toggled."
-                        NSApp.activate(ignoringOtherApps: true)
-                        alert.runModal()
-                    }
+            switch result {
+            case .codex:
+                self.routeHint = "Tap · " + choice.rawValue
+                if self.map.double != .off {
+                    self.routeHint += "\nTwo taps · " + self.map.double.rawValue
                 }
-                switch result {
-                case .codex:
-                    self.routeHint = "Tap · " + choice.rawValue
-                    if self.map.double != .off {
-                        self.routeHint += "\nTwo taps · " + self.map.double.rawValue
-                    }
-                    if perform {
-                        let valid = { self.cookie == ticket && !self.locked && self.active && !self.testing }
-                        if choice == .sky && action != .sky {
-                            SkyVoice.toggle(valid, finish, visibleOnly: true)
-                        } else {
-                            Codex.run(choice, valid: valid, done: finish)
-                        }
+                if perform {
+                    let valid = { self.cookie == ticket && !self.locked && self.active && !self.testing }
+                    if choice == .sky && action != .sky {
+                        SkyVoice.toggle(valid, finish, visibleOnly: true)
                     } else {
-                        finish("")
+                        Codex.run(choice, valid: valid, done: finish)
                     }
-                case .blocked(let reason):
-                    self.routeHint = reason
-                    finish(reason)
-                case .call(let page, let mic, let leave):
-                    self.routeHint = "Last check · Meet microphone"
-                    finish(
-                        manual
-                            ? "Meet active · action skipped" : (perform ? Meet.toggle(page, mic, leave) : ""))
+                } else {
+                    finish("")
                 }
+            case .hiddenTab:
+                let reason = "Select the Meet tab and try again"
+                self.routeHint = reason
+                finish(reason)
+            case .blocked(let reason):
+                self.routeHint = reason
+                finish(reason)
+            case .call(let page, let mic, let leave):
+                self.routeHint = "Last check · Meet microphone"
+                finish(
+                    manual
+                        ? "Meet active · action skipped" : (perform ? Meet.toggle(page, mic, leave) : ""))
             }
         }
     }

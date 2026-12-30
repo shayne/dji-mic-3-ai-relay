@@ -17,12 +17,14 @@ enum SkyVoice {
     static func hasPanel(_ names: Set<String>) -> Bool {
         names.contains("Cancel voice connection") || action(names, opening: false) != nil
     }
-    static func panelVisible() -> Bool {
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: Controls.skyID).first,
-            onScreen(app)
-        else { return false }
+    static func visibleApp() -> NSRunningApplication? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Controls.skyID).first(where: onScreen)
+    }
+    static func hasPanel(in application: NSRunningApplication?) -> Bool {
+        guard let app = application else { return false }
         return hasPanel(Set(Controls(app).matches.keys))
     }
+    static func panelVisible() -> Bool { hasPanel(in: visibleApp()) }
     static func action(_ names: Set<String>, opening: Bool) -> String? {
         if names.contains("Cancel voice connection") { return nil }
         for label in ["Mute microphone", "Unmute microphone", "Speak to Skydive", "Expand voice input"]

@@ -35,7 +35,7 @@ That’s the setup in the screenshot. On first launch, a single tap starts or st
 
 **Leave about a second between taps** if you assign a double tap. A fast double-click switches the transmitter to Bluetooth. If the light turns blue, double-click again and wait for green. Holding the button starts pairing.
 
-With double tap enabled, Mic Relay waits 1.25 seconds before acting on a single tap. Set **Spaced double tap** to **Off** for an immediate response.
+With double tap enabled, Mic Relay checks for Meet and Skydive while it waits 1.25 seconds for a second tap. Set **Spaced double tap** to **Off** to skip that wait.
 
 ## Which apps work?
 

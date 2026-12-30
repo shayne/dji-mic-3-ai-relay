@@ -66,11 +66,31 @@ extension AXUIElement {
 
 enum Route {
     case codex
+    case hiddenTab
     case blocked(String)
     case call(AXUIElement, AXUIElement, AXUIElement)
 }
 
 struct Meet {
+    // A cheap invalidation check for changes while waiting for a second tap.
+    // Only hashes live for this gesture. No browser titles are saved.
+    typealias Windows = [pid_t: [Int]]
+    static func windows(_ apps: [NSRunningApplication]) -> Windows? {
+        var state = Windows()
+        for app in apps where !app.isTerminated {
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.35)
+            guard let windows = root.value("AXWindows") as? [AXUIElement] else { return nil }
+            state[app.processIdentifier] = windows.map { window in
+                var hash = Hasher()
+                hash.combine(CFHash(window))
+                hash.combine(window.string("AXTitle"))
+                return hash.finalize()
+            }
+        }
+        return state
+    }
+
     static func apps() -> [NSRunningApplication] {
         NSWorkspace.shared.runningApplications.filter {
             let id = $0.bundleIdentifier ?? ""
@@ -174,7 +194,8 @@ struct Meet {
         if calls.count > 1 { return .blocked("Multiple Meet calls · choose one") }
         if let unique = calls.first { return unique }
         if !hidden.isEmpty {
-            if selectHidden, !unclear, hidden.count == 1, let tab = hidden.first,
+            if !selectHidden { return .hiddenTab }
+            if !Task.isCancelled, !unclear, hidden.count == 1, let tab = hidden.first,
                 tab.labels.contains(where: Rules.callTab), tab.press()
             {
                 // Only the tab strip was trusted for navigation. Revalidate the actual

@@ -120,7 +120,8 @@ enum Codex {
                 done("ChatGPT unavailable")
                 return
             }
-            if !app.isActive { app.activate(options: [.activateAllWindows]) }
+            let needsActivation = !app.isActive
+            if needsActivation { app.activate(options: [.activateAllWindows]) }
             func ready(_ tries: Int) {
                 guard valid() else {
                     done("Cancelled")
@@ -146,7 +147,11 @@ enum Codex {
                 default: done("No action")
                 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { ready(20) }
+            if needsActivation {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { ready(20) }
+            } else {
+                ready(20)
+            }
         }
         if let app = running(id) {
             deliver(app)

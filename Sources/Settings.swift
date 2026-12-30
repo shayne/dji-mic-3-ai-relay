@@ -25,37 +25,41 @@ struct Mappings {
 }
 
 final class Gesture {
-    private var pending: DispatchWorkItem?
+    typealias Handler = (Action, Bool) -> Void
+    private var pending: Handler?
     private var generation = 0
+
     func cancel() {
         generation += 1
-        pending?.cancel()
         pending = nil
     }
+
+    // Both outcomes share the first tap's preparation. Nothing can run until
+    // the pair is complete or the single-tap deadline expires.
     func tap(
         single: Action, double: Action, delay: Double = Mappings.gap,
-        perform: @escaping (Action, Bool) -> Void
+        prepare: () -> Handler
     ) {
-        if pending != nil {
+        if let handler = pending {
             cancel()
             if double != .off {
-                perform(double, true)
+                handler(double, true)
                 return
             }
         }
         guard double != .off else {
-            perform(single, false)
+            prepare()(single, false)
             return
         }
+        let deadline = DispatchTime.now() + delay
         generation += 1
         let id = generation
-        let job = DispatchWorkItem { [weak self] in
-            guard let self, self.generation == id else { return }
+        pending = prepare()
+        DispatchQueue.main.asyncAfter(deadline: deadline) { [weak self] in
+            guard let self, self.generation == id, let handler = self.pending else { return }
             self.pending = nil
-            perform(single, false)
+            handler(single, false)
         }
-        pending = job
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: job)
     }
 }
 

@@ -117,17 +117,21 @@ for control in [
 }
 let gesture = Gesture()
 var actions = [Action]()
+var preparations = 0
 func tap(_ second: Action) {
-    gesture.tap(single: .voice, double: second) { a, _ in actions.append(a) }
+    gesture.tap(single: .voice, double: second) {
+        preparations += 1
+        return { a, _ in actions.append(a) }
+    }
 }
 tap(.off)
 check(actions == [.voice], "Default must be immediate")
 tap(.dot)
-check(actions == [.voice], "No early action with two taps assigned")
+check(preparations == 2 && actions == [.voice], "First tap must prepare without acting")
 RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.02))
 tap(.dot)
 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.32))
-check(actions == [.voice, .dot], "1.02 s observed pair should fire only once")
+check(preparations == 2 && actions == [.voice, .dot], "A pair shares one lookup and sends only Dot")
 tap(.sky)
 gesture.cancel()
 tap(.flow)
