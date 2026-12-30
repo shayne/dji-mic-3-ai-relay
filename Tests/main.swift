@@ -29,8 +29,10 @@ check(
         && !Button.matches(page: 7, usage: 233), "Wrong key")
 let button = Button()
 var taps = 0
-button.pressed = { taps += 1 }
-button.input(true)
+var edgeTime = 0.0
+button.pressed = { edgeTime = $0; taps += 1 }
+button.input(true, age: 0.48)
+check(ProcessInfo.processInfo.systemUptime - edgeTime >= 0.48, "Keep HID time across delayed delivery")
 button.input(true)
 button.input(false)
 button.input(true)

@@ -46,7 +46,7 @@ final class MicMonitor {
         let id = generation
         queue.async(qos: .userInitiated) {
             let source: TapSource
-            if self.timer != nil, self.poll(id) {
+            if self.timer != nil, self.now - tap <= 0.12, self.poll(id), self.now - tap <= 0.12 {
                 source = self.history.classify(at: tap)
             } else {
                 source = .uncertain

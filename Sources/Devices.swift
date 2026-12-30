@@ -101,7 +101,7 @@ final class Audio {
 
 final class Button {
     private var manager: IOHIDManager?
-    var pressed: (() -> Void)?
+    var pressed: ((TimeInterval) -> Void)?
     var edge: ((Bool, TimeInterval) -> Void)?
     var changed: (() -> Void)?
     private(set) var state = "Waiting for receiver"
@@ -141,7 +141,14 @@ final class Button {
                         page: IOHIDElementGetUsagePage(element), usage: IOHIDElementGetUsage(element))
                 else { return }
                 let me = Unmanaged<Button>.fromOpaque(ptr!).takeUnretainedValue()
-                me.input(IOHIDValueGetIntegerValue(value) != 0)
+                // Associate the meter window with the original HID edge, even if
+                // the main run loop was busy before it delivered the callback.
+                let timestamp = IOHIDValueGetTimeStamp(value)
+                let current = mach_absolute_time()
+                var scale = mach_timebase_info_data_t()
+                mach_timebase_info(&scale)
+                let age = Double(current &- timestamp) * Double(scale.numer) / Double(scale.denom) * 1e-9
+                me.input(IOHIDValueGetIntegerValue(value) != 0, age: age)
             }, ctx)
         IOHIDManagerScheduleWithRunLoop(m, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         manager = m
@@ -164,12 +171,12 @@ final class Button {
             ? "Button connected" : "Button unavailable (\(String(result, radix:16)))"
         changed?()
     }
-    func input(_ high: Bool) {
+    func input(_ high: Bool, age: TimeInterval = 0) {
         defer { down = high }
         let now = ProcessInfo.processInfo.systemUptime
-        if high != down { edge?(high, now) }
+        if high != down { edge?(high, now - age) }
         guard high, !down, now - last > 0.35 else { return }
         last = now
-        pressed?()
+        pressed?(now - age)
     }
 }

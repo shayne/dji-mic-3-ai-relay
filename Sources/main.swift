@@ -62,7 +62,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
             self.feedback.mics = state
             self.update()
         }
-        button.pressed = { [weak self] in self?.tap() }
+        button.pressed = { [weak self] timestamp in self?.tap(at: timestamp) }
         button.changed = { [weak self] in
             self?.cancelPending()
             self?.update()
@@ -371,7 +371,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         }
         route(map.single(inChat: inChat), perform: false, show: show)
     }
-    private func tap() {
+    private func tap(at timestamp: TimeInterval) {
         guard active && !locked else { return }
         let start = ProcessInfo.processInfo.systemUptime
         taps += 1
@@ -379,7 +379,7 @@ final class Relay: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDele
         let chat = inChat
         if monitoring {
             let generation = tapGeneration
-            monitor.identify(at: start) { [weak self] source in
+            monitor.identify(at: timestamp) { [weak self] source in
                 guard let self, self.tapGeneration == generation, self.active, !self.locked else { return }
                 switch source {
                 case .solo:
