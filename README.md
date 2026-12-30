@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="Assets/AppIcon.icon/Assets/AppIcon.png" width="112" alt="">
+  <img src="docs/mic-relay-icon.png" width="112" alt="">
 </p>
 
 <h1 align="center">Mic Relay</h1>

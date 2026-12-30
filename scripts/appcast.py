@@ -1,10 +1,9 @@
-"""Build the one-item Sparkle feed and the matching Pages download page."""
+"""Build the one-item Sparkle feed and release notes."""
 from email.utils import formatdate
 import hashlib
 import os
 from pathlib import Path
 import plistlib
-import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -51,9 +50,6 @@ ET.ElementTree(rss).write(feed, encoding="utf-8", xml_declaration=True)
 sparkle(feed)
 sparkle("--verify", feed)
 
-shutil.copy("Assets/AppIcon.icon/Assets/AppIcon.png", site)
-shutil.copy("docs/mic-relay.png", site)
-(site / "index.html").write_text(Path("scripts/index.html").read_text().replace("{{BUILD}}", number))
 (root / "notes.md").write_text(f"""[Download Mic Relay for Mac]({download}) · macOS 14 or later · Apple silicon and Intel
 
 Unzip the download, drag Mic Relay to Applications, and open it. Allow Accessibility when prompted. Connect your DJI Mic 3 receiver over USB, then open **Button Settings** from the waveform and star in the menu bar.
