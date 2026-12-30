@@ -17,9 +17,11 @@ all: $(addprefix build/MicRelay-,$(ARCHS))
 	mkdir -p "$(CONTENTS)/Frameworks" "$(CONTENTS)/MacOS" "$(CONTENTS)/Resources"
 	cp Info.plist "$(CONTENTS)/"
 	cp LICENSE "$(CONTENTS)/Resources/"
+	# Keep asset compiler services from inheriting the Actions runner's log pipes.
 	xcrun actool --compile "$(CURDIR)/$(CONTENTS)/Resources" --app-icon AppIcon \
 		--platform macosx --target-device mac --minimum-deployment-target 14.0 \
-		--output-partial-info-plist "$(CURDIR)/build/icon-info.plist" "$(CURDIR)/Assets/AppIcon.icon"
+		--output-partial-info-plist "$(CURDIR)/build/icon-info.plist" "$(CURDIR)/Assets/AppIcon.icon" \
+		</dev/null >build/actool.log 2>&1 || { cat build/actool.log; exit 1; }
 	/usr/libexec/PlistBuddy -c 'Merge build/icon-info.plist' "$(CONTENTS)/Info.plist"
 	xcrun lipo -create $(addprefix build/MicRelay-,$(ARCHS)) -output "$(CONTENTS)/MacOS/MicRelay"
 	ditto "$(FRAMEWORKS)/Sparkle.framework" "$(FRAMEWORK)"
@@ -28,6 +30,7 @@ all: $(addprefix build/MicRelay-,$(ARCHS))
 	$(SIGN) "$(FRAMEWORK)"
 	$(SIGN) "$(APP)"
 	codesign --verify --deep --strict --all-architectures "$(APP)"
+	@echo "Verified $(APP)"
 
 $(SPARKLE)/.ready: Makefile
 	mkdir -p $(SPARKLE)
